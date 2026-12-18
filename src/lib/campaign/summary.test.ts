@@ -18,6 +18,7 @@ describe("summarizeRules", () => {
       "Apply to internships at Stripe, Datadog, Capital One, Cloudflare, Ramp.",
       "Use Resume_v3.pdf, only for roles at 75%+ match.",
       "At most 5 applications a week, until Dec 15, 2026.",
+      "Send my resume and application to these jobs without asking me each time.",
       "Never apply to Meta, Google without asking me. Draft a referral ask instead.",
       "Anything else, or any change to these rules, needs a new yes from me.",
     ]);
@@ -36,7 +37,7 @@ describe("summarizeRules", () => {
   it("handles empty role and company lists", () => {
     const lines = summarizeRules({ ...rules, roles: [], autoCompanies: [], askFirstCompanies: [] }, { resumeName: "r.pdf" });
     expect(lines[0]).toBe("Apply to no role types at no companies.");
-    expect(lines[3]).toBe("No companies set to ask first.");
+    expect(lines[4]).toBe("No companies set to ask first.");
   });
 
   it("uses the singular for a weekly cap of one", () => {

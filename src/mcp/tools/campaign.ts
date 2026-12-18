@@ -202,7 +202,7 @@ export const approveCampaignTool = defineTool({
   museClass: "sensitive_write",
   description: [
     "Muse class: Sensitive write. Side effect: approves a pending campaign version, recorded as approved via Muse.",
-    "From then on Inroad prepares applications under these rules (the version replaces the rules in force; a first approval also activates the campaign).",
+    "From then on Inroad prepares applications under these rules and releases their packets to Muse without asking again; the summary says so, and that is what the user agrees to (the version replaces the rules in force; a first approval also activates the campaign).",
     "Before calling this, Muse must show the user the summary returned by propose_campaign (or get_campaign's pending.summary) for this exact versionId and get an explicit yes from the user.",
     "A version's rules never change. Only the current pending version can be approved: if the rules were changed (on the web or by another proposal) after the summary was shown,",
     "this returns an error saying the rules changed and approves nothing; then fetch the latest summary, show it, and ask again.",

@@ -29,10 +29,31 @@ fallback after both is `http://localhost:3000`.
 Every request needs `Authorization: Bearer <token>`. The token decides the user: **no tool takes a user id**, and every
 input schema is strict, so an extra `userId` argument is rejected.
 
-- **Issuing.** The user opens **Settings → Connect Muse**, names the connection and picks **Read only** or
-  **Read and write**, then copies the token (shown once) and the server URL into Muse. Reviewers can also use the CLI below.
-- **Format.** `inr_` + 32 random bytes in base64url (47 characters). Only its SHA-256 hash is stored
-  (`ConnectorToken.tokenHash`); lookup is by hash, so the plaintext is never compared or logged.
+- **Connect from Muse (OAuth, the normal way).** Inroad is its own OAuth 2.1 authorization server, per the MCP
+  authorization spec. Muse adds the server URL, gets a `401`, reads `/.well-known/oauth-protected-resource`, then
+  `/.well-known/oauth-authorization-server` (RFC 8414). It registers itself at `POST /api/oauth/register` (RFC 7591,
+  public client, no secret; redirect URIs must be https, or http on localhost; 10 registrations per IP per hour) and
+  sends the user to `/oauth/authorize` with PKCE S256 (required). The user signs in if needed and sees one consent
+  screen listing what Muse can do, including sending their resume to jobs the approved campaign covers without asking
+  each time. **Allow** redirects back with a one-time code (5 minutes, single use, bound to the client, redirect URI and
+  PKCE challenge) plus `state` and `iss` (RFC 9207). Muse trades it at `POST /api/oauth/token` for an access token
+  (1 hour) and a refresh token. Refreshing rotates both and never asks the user again. Connecting the same client
+  again replaces its earlier connection. Scope: `inroad.write` (the default) or `inroad.read` only.
+- **Who gets write.** Registration is open, so any app can call itself "Muse". Write access (which sends the resume
+  without asking each time) goes only to clients whose redirect host is in `INROAD_OAUTH_TRUSTED_HOSTS` (or loopback
+  outside production). Any other client is capped at `inroad.read`, named on the consent page by its redirect host,
+  and shown an "unverified app" warning.
+- **Theft protection (RFC 9700).** A replayed authorization code revokes the connection it was traded for.
+  Presenting a rotated-out refresh token revokes the connection (one copy was stolen). Refresh tokens stop working
+  after 60 days unused. Registered clients that never connected are purged after a day, so the 1,000-client cap
+  can't be filled for good. Registration and token requests are rate limited (see `INROAD_TRUST_PROXY` in README).
+- **Issuing by hand.** The user can also open **Settings → Connect Muse**, name the connection and pick **Read only**
+  or **Read and write**, then copy the token (shown once) into Muse. These tokens never expire. Reviewers can also
+  use the CLI below.
+- **Format.** Access tokens are `inr_` + 32 random bytes in base64url (47 characters), refresh tokens `inrr_` + the
+  same. Only SHA-256 hashes are stored (`ConnectorToken.tokenHash`, `refreshHash`; `OAuthCode.codeHash`); lookup is
+  by hash, so the plaintext is never compared or logged. OAuth connections are `ConnectorToken` rows too, named after
+  the client, so they appear in Settings and revoke the same way.
 - **Revocation.** Settings lists each token with its scope, creation time and "last used" (updated at most once a
   minute). Revoke asks for confirmation and takes effect on the next request (guideline §4.4, "stop access when
   authorization is revoked"). Create and revoke are audited (`connector.token_created`, `connector.token_revoked`)
@@ -84,7 +105,7 @@ its side effects.
 | `propose_campaign` | Write | `{ rules: { roles, autoCompanies, askFirstCompanies, resumeId, weeklyCap 1-20, minMatch 50-100, endsOn "YYYY-MM-DD" } }` | `{ versionId, outcome: "created"\|"unchanged_pending"\|"unchanged_in_force"\|"withdrawn_pending", approved, changed, summary: string[], inForceVersionId, replacedVersionId, message }` | saves a NEW pending, unapproved version (`outcome: "created"`); the earlier pending version (`replacedVersionId`) is superseded and can no longer be approved. Rules identical to the pending version return it unchanged (`unchanged_pending`, `changed: false`); identical to the rules in force with nothing pending change nothing (`unchanged_in_force`, `changed: false, approved: true`, the in-force `versionId`). Rules identical to the rules in force while another version is pending withdraw that pending version (`withdrawn_pending`, `replacedVersionId` is the withdrawn version, `versionId` is the version in force); the withdrawn version can no longer be approved and there is nothing new to approve. `summary` is of the stored rules of `versionId`. Nothing changes until approved. | idempotent |
 | `approve_campaign` | **Sensitive write** | `{ versionId }` | `{ versionId, approvedAt, approvedVia: "muse", campaignStatus, summary }` | approves the version (`approvedVia: 'muse'`); it becomes the rules in force, and a first approval activates the campaign. Only the current pending version can be approved: a superseded `versionId` is an error ("These rules changed after you reviewed them. Review the latest summary and approve again." plus the next step: call `get_campaign`/`propose_campaign`, show the new summary, ask again) and approves nothing | destructive |
 | `prepare_application` | Write | `{ jobId }` | `{ applicationId, jobId, status, decidedBy, ok, reason, topChoice, nextStep \| null }` | creates the Application (`prepared` if the rule check passes, otherwise `waiting` with the reason) and its audit entry. It **never returns the packet or apply URL**: when the application is cleared, `nextStep` says to call `submit_application`; a top-choice company also gets a referral-ask draft. Again for a waiting row: re-checked (a pass prepares it with the campaign's resume; a different failing reason updates the reason, audits and, for a top choice, drafts the referral ask; a Skip/Approve the user made meanwhile is kept). A closed posting is an error ("This posting has closed."). | idempotent |
-| `submit_application` | **Sensitive write** | `{ applicationId }` | `{ applicationId, applyUrl, packet, nextStep }` | writes the audit entry (`application.packet_requested`) and, when it returns the packet, stamps `Application.packetReleasedAt` (the packet is released, so `record_submission` can record it later even after a pause or rules edit). Inroad submits nothing. | destructive, idempotent |
+| `submit_application` | **Write** | `{ applicationId }` | `{ applicationId, applyUrl, packet, nextStep }` | writes the audit entry (`application.packet_requested`) and, when it returns the packet, stamps `Application.packetReleasedAt` (the packet is released, so `record_submission` can record it later even after a pause or rules edit). Inroad submits nothing. | destructive, idempotent |
 | `record_submission` | Write | `{ applicationId, confirmationText?: string ≤ 2000 }` | `{ applicationId, status: "submitted", submittedAt }` | marks it `submitted` and writes `application.submitted`, only if `submit_application` released its packet (stays recordable after a later pause or rules edit) or it may go out right now; otherwise an error with the reason, nothing recorded, and `application.record_refused` audited | idempotent |
 | `run_weekly_pass` | Write | `{}` | `{ submitted: string[], waiting: string[], referralDrafts: string[], failed: string[], reason: string \| null }` ("Company · Title") | runs `prepare_application` for every new match the approved campaign covers. `failed` lists matches that hit an error and were not processed (the summary says how many). `reason` is set when the campaign can't run (no approved rules, paused or ended) or when the pass stops because no resume is uploaded; if some matches were already handled the summary says the pass stopped early. | idempotent: no |
 
@@ -95,10 +116,13 @@ its side effects.
   current pending version can be approved: if the rules changed after the summary was shown (the user saved on the web,
   or another proposal), `approve_campaign` refuses with `stale_version` and approves nothing. If the rules change, propose again and ask again
   (guideline §3.4: "Allow once" covers only what was shown). This is stated in the tool description.
-- `prepare_application` is a Write tool, which Muse may let the user allow once, so it never returns the packet or the
-  apply URL, even for a cleared application. Only `submit_application`, the Sensitive write Muse confirms on every call,
-  releases them (ground rule 2: Inroad does not route around Muse's per-use prompt). This differs from the original
-  brief, which had `prepare_application` return "rule-check result + packet".
+- `prepare_application` never returns the packet or the apply URL, even for a cleared application. Only
+  `submit_application` releases them, after re-running the release check. This differs from the original brief, which
+  had `prepare_application` return "rule-check result + packet".
+- `submit_application` is a **Write**, not a Sensitive write, so Muse asks on first use and the user can allow it from
+  then on. The user's consent is given once, when they approve the campaign: its summary says "Send my resume and
+  application to these jobs without asking me each time." `approve_campaign` stays a Sensitive write, so that consent
+  is asked for every time the rules change (ground rule 3).
 - `submit_application` returns the packet and the apply URL **only** when the application may go out right now:
   the user approved it in Inroad (`decidedBy: user`), or it is `prepared` by the campaign **and** the rule check passes at
   call time (campaign active and not ended, company on the auto list, role type, minimum match, weekly cap not counting
@@ -107,8 +131,8 @@ its side effects.
   fills the employer's form under Muse's own controls; afterwards Muse calls `record_submission`.
 - `record_submission` runs the same gate as the web "Mark as submitted" (inside `recordSubmission`): a held application
   whose packet was never released cannot be recorded.
-- Nothing in any description asks Muse to skip, batch or pre-approve its own permission prompts. Inroad's campaign consent
-  sits on top of Muse's prompts; it does not replace them.
+- Nothing in any description asks Muse to skip, batch or pre-approve its own permission prompts. Each tool states its
+  real class, and Muse applies its own prompt for that class.
 
 ### Status handling
 
@@ -177,13 +201,13 @@ Integration tests that drive every tool through the SDK client over HTTP: `src/m
 These are not covered by Meta's public Muse docs (read 2026-11-07); each has a `TODO(muse-docs)` in code or here.
 
 - TODO(muse-docs): transport (streamable HTTP vs SSE) and whether Muse expects a specific endpoint path.
-- TODO(muse-docs): Muse's OAuth flow: authorization server, OAuth 2.1 / PKCE, dynamic client registration, redirect URIs
-  and scope names. Until confirmed, `authorization_servers` is empty and tokens are issued from Settings.
+- TODO(muse-docs): Muse's OAuth details. Inroad implements the MCP authorization spec (RFC 8414 metadata, RFC 7591
+  registration, PKCE S256, refresh rotation). Confirm Muse's redirect URI hosts and that it uses dynamic registration.
 - TODO(muse-docs): whether Muse reads MCP annotations (`readOnlyHint`, `destructiveHint`) or only the submission form's
   classification.
 - TODO(muse-docs): required error format and rate-limit expectations (we return JSON-RPC errors and 60/min/token).
-- TODO(muse-docs): whether Muse fetches the resume file in the packet. `packet.resume.downloadPath` points at
-  `/api/resumes/<id>`, which needs the web session, not the connector token.
+- `packet.resume.downloadPath` (`/api/resumes/<id>`) accepts the web session or a read-and-write connector token
+  (`Authorization: Bearer`), so Muse can fetch the file it attaches. TODO(muse-docs): confirm Muse fetches it this way.
 - TODO(muse-docs): the submission form itself (behind login) was not read: data-processing questionnaire answers,
   support and security contacts, privacy and product terms links. Security incidents go to vendor-incident@meta.com
   within 48 hours (§4.8).

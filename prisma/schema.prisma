@@ -17,19 +17,19 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  emailVerified DateTime?
-  name          String?
-  image         String?
-  school        String?
-  gradYear      Int?
-  timezone      String    @default("UTC")
-  digestOptOut  Boolean   @default(false)
+  id               String    @id @default(cuid())
+  email            String    @unique
+  emailVerified    DateTime?
+  name             String?
+  image            String?
+  school           String?
+  gradYear         Int?
+  timezone         String    @default("UTC")
+  digestOptOut     Boolean   @default(false)
   /// Free-form instructions the user writes for Muse (returned by get_campaign). Null when empty.
   museInstructions String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   accounts        Account[]
   sessions        Session[]
@@ -41,6 +41,7 @@ model User {
   outreach        Outreach[]
   auditEvents     AuditEvent[]
   connectorTokens ConnectorToken[]
+  oauthCodes      OAuthCode[]
 }
 
 model Account {
@@ -86,16 +87,60 @@ model VerificationToken {
 
 // Muse connector credentials. Only a hash of the token is stored.
 model ConnectorToken {
-  id         String    @id @default(cuid())
-  userId     String
-  name       String
-  tokenHash  String    @unique
-  scope      String // 'read' | 'write'
-  createdAt  DateTime  @default(now())
-  lastUsedAt DateTime?
-  revokedAt  DateTime?
+  id               String    @id @default(cuid())
+  userId           String
+  name             String
+  tokenHash        String    @unique
+  scope            String // 'read' | 'write'
+  createdAt        DateTime  @default(now())
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+  /// Set for tokens issued through the OAuth flow ("Connect" in Muse). Null for tokens made in Settings.
+  clientId         String?
+  /// OAuth access tokens expire; Settings tokens (null) do not.
+  expiresAt        DateTime?
+  /// Hash of the current refresh token. Rotated on every refresh.
+  refreshHash      String?   @unique
+  /// The refresh token it replaced. Presenting it again means it leaked, so the connection is revoked.
+  prevRefreshHash  String?   @unique
+  /// Refresh tokens stop working this long after their last use (sliding).
+  refreshExpiresAt DateTime?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client OAuthClient? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// An OAuth client that registered itself (RFC 7591 dynamic client registration), e.g. Muse.
+// Public client: no secret, PKCE is required.
+model OAuthClient {
+  id           String   @id @default(cuid())
+  name         String
+  redirectUris Json // string[]
+  createdAt    DateTime @default(now())
+
+  codes  OAuthCode[]
+  tokens ConnectorToken[]
+}
+
+// A one-time authorization code from the consent page. Only its hash is stored.
+model OAuthCode {
+  id            String    @id @default(cuid())
+  codeHash      String    @unique
+  clientId      String
+  userId        String
+  redirectUri   String
+  codeChallenge String
+  scope         String // 'read' | 'write'
+  expiresAt     DateTime
+  usedAt        DateTime?
+  /// The connection this code was traded for. A replayed code revokes it (RFC 9700 §4.5).
+  tokenId       String?
+  createdAt     DateTime  @default(now())
+
+  client OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }

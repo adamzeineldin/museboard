@@ -7,10 +7,11 @@ import { ToolRefusal } from "../errors";
 import { ApplicationStatusOutput, idSchema, isoString } from "../schemas";
 import { defineTool } from "../tool-kit";
 
-// Application tools: prepare_application (Write), submit_application (Sensitive write), record_submission (Write).
+// Application tools: prepare_application, submit_application and record_submission, all Write.
 // Inroad never submits an application itself: Muse's own browser agent fills the form under Muse's controls.
-// prepare_application never returns the packet or apply URL: Muse asks once for a Write tool, so the packet goes out
-// only through submit_application, the Sensitive write Muse confirms on every call (ground rule 2).
+// The user's consent is given once, up front: approving a campaign (approve_campaign, the Sensitive write) says in
+// plain words that the resume goes out without asking each time (ground rule 2). submit_application then releases a
+// packet only while that approval covers it, so Muse can apply without a per-application prompt.
 
 const RULE_SUMMARY =
   "the user's approved campaign rules at this moment (campaign active and not ended, company on the auto-apply list, role type, minimum match, weekly limit)";
@@ -83,14 +84,15 @@ export const prepareApplicationTool = defineTool({
 export const submitApplicationTool = defineTool({
   name: "submit_application",
   title: "Get application packet to submit",
-  museClass: "sensitive_write",
+  museClass: "write",
   description: [
-    "Muse class: Sensitive write. Side effects: records in Inroad's audit log that the packet was requested, and, when the packet is returned, marks this application's packet as released,",
+    "Muse class: Write. Side effects: records in Inroad's audit log that the packet was requested, and, when the packet is returned, marks this application's packet as released,",
     "so record_submission can record it later even if the campaign is paused or its rules are edited afterwards. Inroad submits nothing.",
     "Returns the prepared application packet (resume, answers to common fields, tailored summary, and notes on fields only the user can answer) and the job's application URL,",
     `only if this application may go out right now: the posting is still open, and the user approved it in Inroad or it passes ${RULE_SUMMARY}.`,
     "Otherwise it returns an error with the reason and releases nothing.",
-    "Filling in and sending the employer's form happens in Muse's own browser agent, under Muse's own controls and the user's approval. After the form is sent, call record_submission.",
+    "The approved campaign is the user's standing consent: when they approved it, they agreed that their resume and application go out to the jobs it covers without being asked each time.",
+    "Filling in and sending the employer's form happens in Muse's own browser agent, under Muse's own controls. After the form is sent, call record_submission.",
   ].join(" "),
   input: z.strictObject({ applicationId: idSchema("applicationId") }),
   hints: { destructiveHint: true, idempotentHint: true },

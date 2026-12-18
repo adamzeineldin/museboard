@@ -12,7 +12,7 @@ Two reference files may sit next to this brief. If they're present, read them be
 ## 1. Ground rules (do not break these)
 
 1. **No scraping of social media or personal data.** Job data comes only from public ATS job-board APIs (Greenhouse, Lever, Ashby, Workday). Do not scrape Instagram, LinkedIn, Meta Careers or Google Careers.
-2. **Consent is explicit and visible.** Inroad applies on a user's behalf only inside a *campaign* the user approved. Never build anything that hides actions from Muse or routes around Muse's own permission prompts. Inroad's consent sits on top of Muse's; it doesn't replace it.
+2. **Consent is explicit and visible.** Inroad applies on a user's behalf only inside a *campaign* the user approved. Approving the campaign is the user's one-time consent that their resume goes out to the jobs it covers without asking each time, and the approval summary says so in plain words. Never build anything that hides actions from Muse; every tool states its real Muse class.
 3. **Changes need a new yes.** Any edit to campaign rules creates a pending version. The previously approved version stays in force until the user approves the new one.
 4. **Outreach is never sent automatically.** Inroad drafts referral and coffee-chat messages. The user sends them from their own account.
 5. **No paid referrals.** No feature offers money or rewards for referrals.

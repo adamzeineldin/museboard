@@ -38,7 +38,7 @@ describe("tool classes", () => {
       record_submission: "write",
       run_weekly_pass: "write",
       approve_campaign: "sensitive_write",
-      submit_application: "sensitive_write",
+      submit_application: "write",
     });
     expect(toolsForScope("read").map((t) => t.name)).toEqual(["find_roles", "find_warm_path", "get_campaign"]);
     expect(toolsForScope("write")).toHaveLength(10);

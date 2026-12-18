@@ -8,8 +8,13 @@ export const TOKEN_PATTERN = /^inr_[A-Za-z0-9_-]{43}$/;
 const MAX_HEADER_LENGTH = 512;
 const BEARER = /^bearer\s+(\S+)\s*$/i;
 
+/** 32 random bytes in base64url with an optional prefix: access tokens, refresh tokens, OAuth codes. */
+export function generateRandomToken(prefix = ""): string {
+  return `${prefix}${randomBytes(TOKEN_RANDOM_BYTES).toString("base64url")}`;
+}
+
 export function generateTokenPlaintext(): string {
-  return `${TOKEN_PREFIX}${randomBytes(TOKEN_RANDOM_BYTES).toString("base64url")}`;
+  return generateRandomToken(TOKEN_PREFIX);
 }
 
 /** SHA-256 hex digest. Only this is stored; the plaintext is shown to the user once. */

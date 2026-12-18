@@ -77,7 +77,7 @@ describe("/mcp authentication", () => {
       resource_name: "Inroad",
       scopes_supported: ["inroad.read", "inroad.write"],
       bearer_methods_supported: ["header"],
-      authorization_servers: [],
+      authorization_servers: [APP_URL],
     });
   });
 });
@@ -104,8 +104,11 @@ describe("/mcp tool listing by scope", () => {
       expect(tool.annotations?.readOnlyHint).toBe(readOnly);
       expect(tool.description).toMatch(readOnly ? /^Muse class: Read\./ : /^Muse class: (Write|Sensitive write)\./);
     }
+    expect(byName.get("approve_campaign")?.description).toMatch(/^Muse class: Sensitive write\./);
+    // The campaign approval is the user's one-time consent, so releasing a cleared packet is a plain Write.
+    expect(byName.get("submit_application")?.description).toMatch(/^Muse class: Write\./);
+    expect(byName.get("submit_application")?.description).toMatch(/approved campaign is the user's standing consent/);
     for (const name of ["approve_campaign", "submit_application"]) {
-      expect(byName.get(name)?.description).toMatch(/^Muse class: Sensitive write\./);
       expect(byName.get(name)?.annotations?.destructiveHint).toBe(true);
     }
     expect(byName.get("approve_campaign")?.description).toMatch(/show the user the summary returned by propose_campaign.*explicit yes/);

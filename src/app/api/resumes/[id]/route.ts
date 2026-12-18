@@ -1,22 +1,33 @@
 import { z } from "zod";
+import { verifyBearer } from "@/lib/connector";
 import { getSessionUserId } from "@/lib/current-user";
 import { readResumeFile } from "@/lib/resume";
 import { contentDisposition } from "./content-disposition";
 
-// GET /api/resumes/:id streams the stored file to its owner as an attachment. Anyone else (signed
-// out, another user, unknown id, missing file) gets the same 404 so ids can't be probed.
+// GET /api/resumes/:id streams the stored file to its owner as an attachment. The owner is the signed-in user, or
+// the user behind a read-and-write Muse connector token (so Muse can attach the resume from submit_application's
+// packet). Anyone else (signed out, another user, read-only token, unknown id, missing file) gets the same 404 so
+// ids can't be probed.
 
 const idSchema = z.string().trim().min(1).max(100);
 
 const notFound = (): Response =>
   new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+/** The session user, else the owner of a write-scope connector token. */
+async function requesterId(request: Request): Promise<string | null> {
+  const sessionUserId = await getSessionUserId();
+  if (sessionUserId) return sessionUserId;
+  const token = await verifyBearer(request.headers.get("authorization"));
+  return token?.scope === "write" ? token.userId : null;
+}
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const parsed = idSchema.safeParse((await context.params).id);
   if (!parsed.success) return notFound();
 
   try {
-    const userId = await getSessionUserId();
+    const userId = await requesterId(request);
     if (!userId) return notFound();
     const file = await readResumeFile(userId, parsed.data);
     if (!file) return notFound();

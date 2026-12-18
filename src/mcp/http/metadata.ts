@@ -17,9 +17,9 @@ export function protectedResourceMetadata(origin: string): ProtectedResourceMeta
     resource_name: "Inroad",
     scopes_supported: [OAUTH_SCOPES.read, OAUTH_SCOPES.write],
     bearer_methods_supported: ["header"],
-    // TODO(muse-docs): Muse's OAuth flow (authorization server, dynamic client registration, redirect URIs,
-    // scope names) is not confirmed in Meta's public connector docs. Until it is, access tokens are issued by
-    // the user from Settings → Connect Muse, so no authorization server is advertised.
-    authorization_servers: [],
+    // Inroad is its own authorization server (MCP authorization spec: RFC 8414 metadata, RFC 7591 registration,
+    // PKCE). Tokens made by hand in Settings → Connect Muse keep working alongside it.
+    // TODO(muse-docs): confirm Muse's redirect URIs and scope handling against Meta's docs.
+    authorization_servers: [origin],
   };
 }

@@ -149,7 +149,7 @@ describe("protectedResourceMetadata", () => {
       resource_name: "Inroad",
       scopes_supported: ["inroad.read", "inroad.write"],
       bearer_methods_supported: ["header"],
-      authorization_servers: [],
+      authorization_servers: ["https://a.test"],
     });
   });
 });

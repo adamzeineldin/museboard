@@ -55,7 +55,7 @@ describe("prepare_application", () => {
   it("prepares a passing job without releasing its packet, and audits the rule check", async () => {
     const result = await call(client, "prepare_application", { jobId: JOB_IDS.stripe });
     expect(result.data).toMatchObject({ jobId: JOB_IDS.stripe, status: "prepared", decidedBy: "campaign", ok: true, reason: RULE_REASONS.fits, topChoice: false });
-    // Only submit_application (Sensitive write, asked every time) hands out the packet and apply URL.
+    // Only submit_application hands out the packet and apply URL, and only for a cleared application.
     expect(result.data).not.toHaveProperty("packet");
     expect(result.data.nextStep).toMatch(/submit_application/);
     expect(JSON.stringify(result)).not.toContain("jobs.example.com");

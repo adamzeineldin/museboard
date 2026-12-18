@@ -33,5 +33,8 @@ https://platform.muse.ai/terms (Connector Terms, effective 2026-09-18). The subm
   and return `WWW-Authenticate` on 401 per the MCP auth spec. TODO(muse-docs): replace or extend with Muse's OAuth flow.
 - Each tool sets MCP annotations AND states its Muse class in its description.
   - Read: find_roles, find_warm_path, get_campaign
-  - Write: draft_outreach, propose_campaign, prepare_application, record_submission, run_weekly_pass
-  - Sensitive write: approve_campaign, submit_application
+  - Write: draft_outreach, propose_campaign, prepare_application, submit_application, record_submission, run_weekly_pass
+  - Sensitive write: approve_campaign
+  - submit_application was a Sensitive write until 2026-11-17. It is a Write because the campaign approval is the user's
+    explicit, one-time consent that the resume goes out without a prompt per application. Review (§6) may question
+    this, since the packet holds the resume; if Meta requires it, move it back to Sensitive write.

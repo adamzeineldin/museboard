@@ -14,7 +14,7 @@ export function unauthorized(origin: string, hadCredentials: boolean): Response 
   const challenge = hadCredentials
     ? `Bearer resource_metadata="${resourceMetadataUrl(origin)}", error="invalid_token", error_description="The access token is missing, invalid or revoked"`
     : `Bearer resource_metadata="${resourceMetadataUrl(origin)}"`;
-  return jsonRpcError(401, "Unauthorized: connect Inroad from Settings → Connect Muse and use that access token.", {
+  return jsonRpcError(401, "Unauthorized: connect Inroad from Muse, or use an access token from Settings → Connect Muse.", {
     "WWW-Authenticate": challenge,
   });
 }

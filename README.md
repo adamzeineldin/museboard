@@ -45,6 +45,8 @@ the Jobs page) to get match scores, then approve a campaign on `/campaign`.
 | `DEV_MAIL_DIR` | optional | Override the `.dev-mail/` directory |
 | `INROAD_PYTHON` | optional | Python 3.11+ executable the worker runs the scraper with (default `python3`) |
 | `INROAD_EMBEDDER` | optional | Match-score embedder. Only `local` (the default) is supported |
+| `INROAD_OAUTH_TRUSTED_HOSTS` | production | Comma-separated redirect hosts (Muse's OAuth callback host) whose clients may get read-and-write access. Other clients get read only. Loopback is trusted outside production |
+| `INROAD_TRUST_PROXY=1` | optional | Rate-limit the OAuth endpoints by the last `X-Forwarded-For` hop. Set only behind a proxy that appends it; otherwise all callers share one bucket |
 
 ### Worker: job sync and the weekly digest
 
@@ -74,12 +76,13 @@ Each worker pass also deletes expired sign-in links. A failed cleanup is logged 
 ### Connect Muse (MCP)
 
 Inroad serves an MCP server over streamable HTTP at `<APP_URL>/mcp` (stateless, JSON responses).
-1. Sign in, open **Settings → Connect Muse**, name the connection, pick **Read only** or **Read and write**, and
-   create a token. It is shown once; Inroad stores only its hash. Revoke it there at any time.
-   From the shell (e.g. for a reviewer account): `npm run mcp:token -- demo@inroad.test --scope write`.
-2. In Muse, add a connector with the server URL and send the token as `Authorization: Bearer <token>`.
-3. Every tool call is logged (Activity page and the Muse panel). Approving campaign rules and releasing an
-   application packet are sensitive writes that Muse confirms every time.
+1. In Muse, add a connector with the server URL `<APP_URL>/mcp` and click Connect. Muse opens Inroad's sign-in and a
+   one-time consent screen (OAuth 2.1 with PKCE). After **Allow**, Muse keeps itself connected with refresh tokens,
+   so the user isn't asked again. The connection shows in **Settings → Connect Muse**, where it can be revoked.
+2. Or by hand: in **Settings → Connect Muse**, create a token (shown once; only its hash is stored) and send it as
+   `Authorization: Bearer <token>`. From the shell: `npm run mcp:token -- demo@inroad.test --scope write`.
+3. Every tool call is logged (Activity page and the Muse panel). Approving campaign rules is a sensitive write Muse
+   confirms every time; approving is also the one-time consent that the resume goes out without asking per job.
 
 Tool reference, scopes, errors, rate limits and the reviewer recipe: [`docs/MCP.md`](docs/MCP.md).
 

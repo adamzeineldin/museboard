@@ -15,6 +15,8 @@ export async function resetDb(): Promise<void> {
     db.contact.deleteMany(),
     db.resume.deleteMany(),
     db.connectorToken.deleteMany(),
+    db.oAuthCode.deleteMany(),
+    db.oAuthClient.deleteMany(),
     db.session.deleteMany(),
     db.account.deleteMany(),
     db.verificationToken.deleteMany(),

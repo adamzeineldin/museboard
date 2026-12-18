@@ -13,7 +13,7 @@ import { generateTokenPlaintext, hashesEqual, hashToken, parseBearerHeader } fro
 // Neither the token nor its hash is ever written to logs or the audit trail.
 
 /** A token as the app shows it: never the hash. */
-export type ConnectorTokenInfo = Omit<ConnectorToken, "tokenHash" | "userId">;
+export type ConnectorTokenInfo = Pick<ConnectorToken, "id" | "name" | "scope" | "createdAt" | "lastUsedAt" | "revokedAt">;
 
 export interface CreatedToken {
   /** The plaintext bearer token. Show it once; it cannot be recovered. */
@@ -89,6 +89,8 @@ export async function verifyBearer(header: string | null | undefined, now: Date 
   const hash = hashToken(token);
   const row = await db.connectorToken.findUnique({ where: { tokenHash: hash } });
   if (!row || row.revokedAt || !hashesEqual(row.tokenHash, hash)) return null;
+  // OAuth access tokens expire (the client refreshes them); tokens made in Settings have no expiry.
+  if (row.expiresAt && row.expiresAt <= now) return null;
   const scope = connectorScopeSchema.safeParse(row.scope);
   if (!scope.success) return null;
   try {
